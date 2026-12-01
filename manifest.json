@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "最爱TAB · 新标签页",
+  "version": "1.4.1",
+  "description": "毛玻璃新标签页：内置/必应每日壁纸、真实网站 favicon 与绘制图标双来源、锤子拟物与玻璃风格、必应/百度搜索、天气日历便签与程序坞。",
+  "icons": {
+    "16": "assets/icon16.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "action": {
+    "default_title": "最爱TAB · 新标签页",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "topSites",
+    "unlimitedStorage"
+  ],
+  "optional_permissions": [
+    "bookmarks"
+  ],
+  "host_permissions": [
+    "https://api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*",
+    "https://www.bing.com/*",
+    "https://cn.bing.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
+}
