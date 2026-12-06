@@ -1,134 +1,315 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<title>新标签页 - 收藏</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui}
-body{padding:30px;background:#f4f6fa}
-.box{max-width:520px;margin:0 auto;background:white;padding:24px;border-radius:12px;box-shadow:0 2px 12px #0002}
-h2{margin-bottom:16px}
-input{width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:6px}
-button{padding:9px 14px;border:none;border-radius:6px;cursor:pointer;background:#2563eb;color:white;margin:4px}
-.secondary{background:#666}
-.fav-item{padding:10px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center}
-.hidden{display:none}
-</style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TAB · 新标签页</title>
+<link rel="stylesheet" href="newtab.css" />
 </head>
 <body>
-<div class="box">
-  <!-- 未登录区域 -->
-  <div id="loginView">
-    <h2>登录</h2>
-    <input id="user" placeholder="用户名">
-    <input id="pass" type="password" placeholder="密码">
-    <button id="loginBtn">登录</button>
+  <!-- ===== 背景层 ===== -->
+  <div class="bg">
+    <div class="bg-wall" id="bgWall"></div>
+    <div class="bg-dim" id="bgDim"></div>
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+    <div class="grain"></div>
+    <div class="vignette"></div>
   </div>
 
-  <!-- 已登录区域 -->
-  <div id="mainView" class="hidden">
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <h2>我的收藏</h2>
-      <button class="secondary" id="logoutBtn">退出</button>
+  <!-- ===== 顶栏 ===== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">最爱TAB</span>
     </div>
-    <input id="favTitle" placeholder="网站名称">
-    <input id="favUrl" placeholder="网址">
-    <button id="addFavBtn">添加收藏</button>
-    <div id="favList"></div>
+    <div class="topbar-actions">
+      <div class="seg" id="wallSeg" role="group" aria-label="壁纸">
+        <button class="seg-btn is-on" data-wall="aurora" title="极光之夜">极光</button>
+        <button class="seg-btn" data-wall="nebula" title="深空星云">星云</button>
+        <button class="seg-btn" data-wall="dawn" title="晨雾山谷">晨雾</button>
+        <button class="seg-btn" data-wall="city" title="城市夜景">夜景</button>
+      </div>
+      <button class="glass-btn icon-only" id="btnSettings" title="设置" aria-label="设置">
+        <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M18.2 5.8l-1.6 1.6M7.4 16.6l-1.6 1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- ===== 时钟 ===== -->
+    <section class="hero">
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="dateline">
+        <span id="dateText">加载中</span>
+        <span class="dot">·</span>
+        <span id="lunarText"></span>
+        <span class="dot">·</span>
+        <span id="weekText"></span>
+      </div>
+
+      <!-- 搜索 -->
+      <div class="search-wrap" id="searchWrap">
+        <div class="search" id="searchBox">
+          <svg viewBox="0 0 24 24" class="i search-i"><circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6l4.6 4.6"/></svg>
+          <input id="searchInput" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="搜索或输入网址…" />
+          <div class="engine-switch" id="engineSwitch" role="group" aria-label="搜索引擎">
+            <button class="eng-btn" data-engine="bing" type="button">必应</button>
+            <button class="eng-btn" data-engine="baidu" type="button">百度</button>
+          </div>
+          <kbd class="slash">/</kbd>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 小组件 ===== -->
+    <section class="widgets" id="widgets">
+      <!-- 天气 -->
+      <article class="widget glass-card weather">
+        <div class="w-head">
+          <span class="w-title"><svg viewBox="0 0 24 24" class="i mini"><path d="M6.5 17.5a3.8 3.8 0 0 1 .4-7.6 5 5 0 0 1 9.5 1.2 3.2 3.2 0 0 1-.8 6.4z"/></svg><span id="cityName">成都</span></span>
+          <button class="mini-btn" id="weatherRefresh" title="刷新天气"><svg viewBox="0 0 24 24" class="i mini"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.4"/></svg></button>
+        </div>
+        <div class="weather-main">
+          <div class="temp"><span id="temp">--</span><i>°</i></div>
+          <div class="weather-side">
+            <div class="cond" id="cond">多云</div>
+            <div class="meta" id="weatherMeta">湿度 --% · 风 --</div>
+          </div>
+        </div>
+        <div class="weather-hours" id="weatherHours"></div>
+        <div class="weather-bars" id="weatherBars"></div>
+        <div class="weather-foot" id="weatherFoot">数据来源 Open-Meteo</div>
+      </article>
+
+      <!-- 日历 -->
+      <article class="widget glass-card calendar">
+        <div class="w-head">
+          <span class="w-title"><span id="calTitle">2026 年 11 月</span></span>
+          <div class="cal-nav">
+            <button class="mini-btn" id="calPrev" title="上个月"><svg viewBox="0 0 24 24" class="i mini"><path d="M14.5 6.5l-5 5.5 5 5.5"/></svg></button>
+            <button class="mini-btn" id="calNext" title="下个月"><svg viewBox="0 0 24 24" class="i mini"><path d="M9.5 6.5l5 5.5-5 5.5"/></svg></button>
+          </div>
+        </div>
+        <div class="cal-grid-head">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </article>
+
+      <!-- 便签 -->
+      <article class="widget glass-card notes">
+        <div class="w-head">
+          <span class="w-title"><svg viewBox="0 0 24 24" class="i mini"><path d="M5.5 4.5h13v15h-13z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4.5"/></svg>便签</span>
+          <span class="save-hint" id="noteHint">已保存</span>
+        </div>
+        <textarea id="noteInput" placeholder="随手记点什么，自动保存在本地…"></textarea>
+      </article>
+    </section>
+
+    <!-- ===== 应用图标 ===== -->
+    <section class="apps">
+      <div class="apps-bar">
+        <nav class="tabs" id="tabs" role="tablist"></nav>
+        <button class="glass-btn small" id="btnAddApp">
+          <svg viewBox="0 0 24 24" class="i mini"><path d="M12 5v14M5 12h14"/></svg><span>添加</span>
+        </button>
+      </div>
+      <div class="app-grid" id="appGrid"></div>
+      <div class="empty" id="emptyTips" hidden>这个分组还没有图标，点右上角「添加」新建一个。</div>
+    </section>
+  </main>
+
+  <!-- ===== 底部 Dock ===== -->
+  <footer class="dock glass-panel" id="dock"></footer>
+
+  <!-- ===== 设置抽屉 ===== -->
+  <div class="drawer-mask" id="drawerMask" hidden></div>
+  <aside class="drawer glass-panel" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-title">设置</div>
+        <div class="drawer-sub">外观、搜索、数据，都在这里</div>
+      </div>
+      <button class="mini-btn" id="btnCloseDrawer"><svg viewBox="0 0 24 24" class="i mini"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="set-group">
+        <h3>壁纸</h3>
+        <div class="wall-grid" id="wallGrid">
+          <button class="wall-item is-on" data-wall="aurora" style="background-image:url('assets/wall-aurora.jpg')"><span>极光</span></button>
+          <button class="wall-item" data-wall="nebula" style="background-image:url('assets/wall-nebula.jpg')"><span>星云</span></button>
+          <button class="wall-item" data-wall="dawn" style="background-image:url('assets/wall-dawn.jpg')"><span>晨雾</span></button>
+          <button class="wall-item" data-wall="city" style="background-image:url('assets/wall-city.jpg')"><span>夜景</span></button>
+          <button class="wall-item" data-wall="ink" style="background-image:url('assets/wall-ink.jpg')"><span>水墨</span></button>
+          <button class="wall-item" data-wall="flow" style="background-image:url('assets/wall-flow.jpg')"><span>流体</span></button>
+          <button class="wall-item" data-wall="silk" style="background-image:url('assets/wall-silk.jpg')"><span>丝带</span></button>
+          <label class="wall-item upload" title="上传本地图片">
+            <svg viewBox="0 0 24 24" class="i mini"><path d="M12 16.5V5.5M7.8 9.2L12 5l4.2 4.2"/><path d="M5 15.5v3h14v-3"/></svg>
+            <span>上传</span>
+            <input type="file" id="wallFile" accept="image/*" hidden />
+          </label>
+          <button class="wall-item random" id="wallRandomBtn" title="随机换一张">
+            <svg viewBox="0 0 24 24" class="i mini"><path d="M4.5 7.5h3.4l2.4 2.8M19.5 7.5h-3.5l-9 9M15 15.5h4.5v-1M15 8h4.5"/><path d="M17.8 5.6l1.9 1.9-1.9 1.9M17.8 13.4l1.9 1.9-1.9 1.9"/></svg>
+            <span>随机</span>
+          </button>
+        </div>
+        <div class="set-row">
+          <span class="set-label">图片链接</span>
+          <input type="text" id="inpWallUrl" class="set-input" placeholder="粘贴 https:// 图片地址" />
+        </div>
+        <div class="set-row switch-row">
+          <span class="set-label">每次打开随机壁纸</span>
+          <label class="switch"><input type="checkbox" id="chkWallRandom" /><i></i></label>
+        </div>
+        <div class="set-row switch-row">
+          <span class="set-label">跟随必应每日一图</span>
+          <label class="switch"><input type="checkbox" id="chkBingDaily" /><i></i></label>
+        </div>
+        <div class="bing-preview" id="bingPreview" hidden>
+          <div class="bing-thumb" id="bingThumb"></div>
+          <div class="bing-meta">
+            <div class="bing-title" id="bingTitle">今日必应壁纸</div>
+            <div class="bing-copy" id="bingCopy"></div>
+          </div>
+          <button class="mini-btn" id="bingRefresh" title="重新获取今日壁纸">
+            <svg viewBox="0 0 24 24" class="i mini"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.4"/></svg>
+          </button>
+        </div>
+        <div class="set-row">
+          <span class="set-label">背景压暗</span>
+          <input type="range" id="rngDim" min="0" max="90" step="1" />
+          <span class="set-val" id="valDim">55</span>
+        </div>
+        <div class="set-row">
+          <span class="set-label">壁纸模糊</span>
+          <input type="range" id="rngWallBlur" min="0" max="30" step="1" />
+          <span class="set-val" id="valWallBlur">0</span>
+        </div>
+      </section>
+
+      <section class="set-group">
+        <h3>界面与图标</h3>
+        <div class="set-row">
+          <span class="set-label">界面主题</span>
+          <div class="seg small" id="themeSeg">
+            <button class="seg-btn" data-theme="light">亮色玻璃</button>
+            <button class="seg-btn" data-theme="dark">深色玻璃</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label">图标风格</span>
+          <div class="seg small" id="iconStyleSeg">
+            <button class="seg-btn" data-style="skeuo">拟物化</button>
+            <button class="seg-btn" data-style="smartisan">锤子拟物</button>
+            <button class="seg-btn" data-style="glass">毛玻璃</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label">图标来源</span>
+          <div class="seg small" id="iconSourceSeg">
+            <button class="seg-btn is-on" data-source="glyph">绘制</button>
+            <button class="seg-btn" data-source="favicon">真实图标</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label">抓取网站图标<em>（需授权站点）</em></span>
+          <button class="glass-btn small" id="btnFetchFav">开始抓取</button>
+        </div>
+        <p class="set-note" id="favNote">尚未导入真实图标。</p>
+        <div class="set-row">
+          <span class="set-label">图标大小</span>
+          <input type="range" id="rngIcon" min="48" max="84" step="2" />
+          <span class="set-val" id="valIcon">64</span>
+        </div>
+        <div class="set-row">
+          <span class="set-label">圆角</span>
+          <input type="range" id="rngRadius" min="8" max="28" step="1" />
+          <span class="set-val" id="valRadius">18</span>
+        </div>
+        <div class="set-row">
+          <span class="set-label">玻璃模糊</span>
+          <input type="range" id="rngBlur" min="8" max="48" step="2" />
+          <span class="set-val" id="valBlur">26</span>
+        </div>
+        <div class="set-row switch-row">
+          <span class="set-label">显示小组件</span>
+          <label class="switch"><input type="checkbox" id="chkWidgets" checked /><i></i></label>
+        </div>
+        <div class="set-row switch-row">
+          <span class="set-label">显示底部 Dock</span>
+          <label class="switch"><input type="checkbox" id="chkDock" checked /><i></i></label>
+        </div>
+      </section>
+
+      <section class="set-group">
+        <h3>搜索与天气</h3>
+        <div class="set-row">
+          <span class="set-label">搜索引擎</span>
+          <select id="selEngine" class="set-select">
+            <option value="bing">必应</option>
+            <option value="baidu">百度</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <span class="set-label">天气城市</span>
+          <input type="text" id="inpCity" class="set-input" placeholder="如：成都" />
+        </div>
+        <div class="set-row switch-row">
+          <span class="set-label">读取浏览器书签<em>（需授权）</em></span>
+          <label class="switch"><input type="checkbox" id="chkBookmarks" /><i></i></label>
+        </div>
+      </section>
+
+      <section class="set-group">
+        <h3>数据</h3>
+        <div class="set-actions">
+          <button class="glass-btn small" id="btnExport">导出配置</button>
+          <button class="glass-btn small" id="btnImport">导入配置</button>
+          <button class="glass-btn small danger" id="btnReset">恢复默认</button>
+        </div>
+        <p class="set-note">所有数据只保存在这台设备的浏览器本地，不会上传。</p>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ===== 编辑图标弹窗 ===== -->
+  <div class="modal-mask" id="modalMask" hidden>
+    <div class="modal glass-card" id="modal">
+      <div class="modal-head">
+        <span id="modalTitle">添加图标</span>
+        <button class="mini-btn" id="btnModalClose"><svg viewBox="0 0 24 24" class="i mini"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+      </div>
+      <div class="modal-preview">
+        <div class="tile preview-tile" id="previewTile"><div class="tile-icon"><span class="tile-glyph"></span></div></div>
+      </div>
+      <label class="field"><span>名称</span><input id="appName" type="text" placeholder="如：哔哩哔哩" /></label>
+      <label class="field"><span>网址</span><input id="appUrl" type="text" placeholder="https://www.bilibili.com" /></label>
+      <div class="field"><span>图标</span><div class="icon-picker" id="iconPicker"></div></div>
+      <div class="field"><span>色调</span><div class="color-picker" id="colorPicker"></div></div>
+      <label class="field"><span>分组</span><input id="appGroup" type="text" placeholder="常用" list="groupList" /><datalist id="groupList"></datalist></label>
+      <div class="modal-foot">
+        <button class="glass-btn small danger" id="btnDeleteApp" hidden>删除</button>
+        <span class="spacer"></span>
+        <button class="glass-btn small" id="btnCancelApp">取消</button>
+        <button class="glass-btn small primary" id="btnSaveApp">保存</button>
+      </div>
+    </div>
+  </div>15:54 2026/12/6
+
+  <!-- 右键菜单 -->
+  <div class="ctx glass-panel" id="ctxMenu" hidden>
+    <button data-act="open">打开</button>
+    <button data-act="edit">编辑</button>
+    <button data-act="remove" class="danger">删除</button>
   </div>
-</div>
 
-<script>
-const STORAGE_USER = "tabuser";
-const STORAGE_FAV = "tabfav";
+  <div class="toast" id="toast" hidden></div>
+  <div class="hintbar">按 <kbd>/</kbd> 搜索　·　拖拽图标可排序　·　右键图标可编辑</div>
 
-const loginView = document.getElementById("loginView");
-const mainView = document.getElementById("mainView");
-const loginBtn = document.getElementById("loginBtn");
-const logoutBtn = document.getElementById("logoutBtn");
-const addFavBtn = document.getElementById("addFavBtn");
-const favList = document.getElementById("favList");
-
-// 读取登录状态
-function getLogin(){
-  const raw = localStorage.getItem(STORAGE_USER);
-  return raw ? JSON.parse(raw) : null;
-}
-function setLogin(u){
-  if(u) localStorage.setItem(STORAGE_USER, JSON.stringify(u));
-  else localStorage.removeItem(STORAGE_USER);
-  render();
-}
-
-// 读取收藏（按用户区分）
-function getFavs(user){
-  const all = JSON.parse(localStorage.getItem(STORAGE_FAV) || "{}");
-  return all[user] || [];
-}
-function saveFavs(user, arr){
-  const all = JSON.parse(localStorage.getItem(STORAGE_FAV) || "{}");
-  all[user] = arr;
-  localStorage.setItem(STORAGE_FAV, JSON.stringify(all));
-  renderFavList(user);
-}
-
-function render(){
-  const u = getLogin();
-  if(u){
-    loginView.classList.add("hidden");
-    mainView.classList.remove("hidden");
-    renderFavList(u.name);
-  }else{
-    loginView.classList.remove("hidden");
-    mainView.classList.add("hidden");
-  }
-}
-function renderFavList(username){
-  const list = getFavs(username);
-  favList.innerHTML = "";
-  list.forEach((item, idx)=>{
-    const div = document.createElement("div");
-    div.className = "fav-item";
-    div.innerHTML = `
-      <a href="${item.url}" target="_blank">${item.title}</a>
-      <button data-i="${idx}" class="del">删除</button>
-    `;
-    favList.appendChild(div);
-  })
-  favList.querySelectorAll(".del").forEach(btn=>{
-    btn.onclick = ()=>{
-      const i = Number(btn.dataset.i);
-      const arr = getFavs(username);
-      arr.splice(i,1);
-      saveFavs(username, arr);
-    }
-  })
-}
-
-// 模拟登录，正式环境换成后端接口校验
-loginBtn.onclick = ()=>{
-  const name = document.getElementById("user").value.trim();
-  const pwd = document.getElementById("pass").value;
-  if(!name) return alert("用户名不能为空");
-  // 这里仅演示，不要在前端判断真实密码
-  setLogin({name});
-}
-logoutBtn.onclick = ()=> setLogin(null);
-
-addFavBtn.onclick = ()=>{
-  const u = getLogin();
-  if(!u) return;
-  const title = document.getElementById("favTitle").value.trim();
-  const url = document.getElementById("favUrl").value.trim();
-  if(!title || !url) return alert("名称和网址都要填");
-  const arr = getFavs(u.name);
-  arr.push({title,url});
-  saveFavs(u.name, arr);
-  document.getElementById("favTitle").value = "";
-  document.getElementById("favUrl").value = "";
-}
-
-render();
-</script>
+  <script src="newtab.js"></script>
 </body>
 </html>
