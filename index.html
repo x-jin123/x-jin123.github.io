@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>我的主页收藏</title>
+<style>
+.login-box {margin:20px 0;}
+.item-public {color:#222;}
+.item-private {color:#880000;}
+</style>
+</head>
+<body>
+<h1>个人主页收藏</h1>
+<div class="login-box">
+  <input id="pwd" placeholder="输入登录密码" type="password">
+  <button id="btnLogin">登录解锁私密</button>
+  <button id="btnLogout">退出</button>
+</div>
+<div id="list"></div>
+
+<script>
+const STORAGE_KEY = "sessionId";
+let sessionId = localStorage.getItem(STORAGE_KEY) || "";
+
+async function render() {
+  let res;
+  if(sessionId){
+    res = await fetch("/api/list-private", {headers:{"x-session-id":sessionId}});
+    if(res.status!==200){
+      sessionId="";
+      localStorage.removeItem(STORAGE_KEY);
+      render();
+      return;
+    }
+  }else{
+    res = await fetch("/api/list-public");
+  }
+  const data = await res.json();
+  const html = data.map(it=>`
+    <div class="${it.is_public ? 'item-public' : 'item-private'}">
+      <a href="${it.url}" target="_blank">${it.title}</a>
+      <span>${it.remark || ""}</span>
+      ${it.is_public ? "" : "【私密】"}
+    </div>
+  `).join("");
+  document.getElementById("list").innerHTML = html;
+}
+
+document.getElementById("btnLogin").onclick = async ()=>{
+  const pwd = document.getElementById("pwd").value.trim();
+  const r = await fetch("/api/login", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({password:pwd})
+  });
+  if(r.ok){
+    const j = await r.json();
+    sessionId = j.sessionId;
+    localStorage.setItem(STORAGE_KEY, sessionId);
+    render();
+  }else{
+    alert("密码错误");
+  }
+};
+document.getElementById("btnLogout").onclick = ()=>{
+  sessionId="";
+  localStorage.removeItem(STORAGE_KEY);
+  render();
+};
+render();
+</script>
+</body>
+</html>
