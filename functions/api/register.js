@@ -1,8 +1,25 @@
-import { json, bad, readJson, randHex, hashPassword, newSession, loadSettings , preflight } from './_lib.js';
+import { json, bad, readJson, randHex, hashPassword, newSession, loadSettings, preflight, guard } from './_lib.js';
 
+/* 注册默认关闭：库里已有 1 个账号后就不再允许自助注册，
+   避免任何人往 D1 里灌数据、把免费的每天 1000 次 KV 写额度耗光。
+   确实要给家人开账号时，在 Cloudflare 项目里加环境变量 REG_CODE，
+   然后带上同样的 code 调这个接口。 */
 export async function onRequestPost({ request, env }) {
+  const g = guard(request);
+  if (g) return g;
+
   let body;
   try { body = await readJson(request, 4096); } catch (e) { return bad(e.message); }
+
+  const code = (env.REG_CODE || '').trim();
+  const given = String(body.code || '').trim();
+  if (code && given === code) {
+    /* 邀请码正确，放行 */
+  } else {
+    const cnt = await env.DB.prepare('SELECT COUNT(*) AS c FROM users').first();
+    const n = (cnt && cnt.c) || 0;
+    if (n >= 1) return bad('注册已关闭', 403);
+  }
 
   const name = String(body.name || '').trim();
   const pass = String(body.pass || '');
@@ -25,4 +42,4 @@ export async function onRequestPost({ request, env }) {
 }
 
 /* 跨域预检 */
-export async function onRequestOptions() { return preflight(); }
+export async function onRequestOptions({ request }) { return preflight(request); }

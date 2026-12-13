@@ -1,17 +1,38 @@
 /* X-jin 云端账号 · 公共工具（Cloudflare Pages Functions） */
 
 /* 跨域：GitHub Pages（x-jin123.github.io）要调用这里的接口。
-   会话走 Authorization: Bearer，前端 credentials 为 omit，不使用 cookie，
-   所以用 * 放开来源既够用也不会被别的站借走登录态。 */
-const CORS = {
-  'access-control-allow-origin': '*',
+   会话走 ?t= 或 Authorization: Bearer，前端 credentials 为 omit，不使用 cookie，
+   所以不存在"被别的站借走登录态"的问题；但仍然按白名单收窄，
+   免得任意网页都能匿名打接口、消耗每天 10 万次的免费请求额度。 */
+const ALLOW_ORIGINS = [
+  'https://x-jin123.github.io',
+  'https://x-jin123-github-io.pages.dev',
+  'https://xjin-6xo.pages.dev'
+];
+
+const CORS_BASE = {
   'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
   'access-control-allow-headers': 'content-type, authorization',
-  'access-control-max-age': '86400'
+  'access-control-max-age': '86400',
+  'vary': 'Origin'
 };
 
-export function preflight() {
-  return new Response(null, { status: 204, headers: CORS });
+/* 预检：来源在白名单里才回 access-control-allow-origin，
+   否则浏览器会直接拦下正式请求，连一次函数调用都不消耗 */
+export function preflight(request) {
+  const o = (request && request.headers && request.headers.get('origin')) || '';
+  const headers = Object.assign({}, CORS_BASE);
+  if (ALLOW_ORIGINS.indexOf(o) >= 0) headers['access-control-allow-origin'] = o;
+  return new Response(null, { status: 204, headers: headers });
+}
+
+/* 正式请求的来源检查：浏览器带来的 Origin 不在白名单就拒绝。
+   没有 Origin 的（curl、同源、服务端）放行。 */
+export function guard(request) {
+  const o = (request && request.headers && request.headers.get('origin')) || '';
+  if (!o) return null;
+  if (ALLOW_ORIGINS.indexOf(o) >= 0) return null;
+  return json({ error: '来源不被允许' }, 403);
 }
 
 export function json(obj, status) {
@@ -20,7 +41,7 @@ export function json(obj, status) {
     headers: Object.assign({
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store'
-    }, CORS)
+    }, CORS_BASE, { 'access-control-allow-origin': '*' })
   });
 }
 
@@ -101,11 +122,11 @@ export async function currentUser(request, env) {
   }
 }
 
+/* 设置只认 D1。以前这里还在 KV 里放一份热缓存，
+   但 KV 免费版每天只有 1000 次写，一旦写额度用光就会出现
+   "D1 改了、KV 还是旧的"，刷新后设置变回去。设置本来就只有几 KB，
+   D1 读一行 = 1 次行读（免费 500 万行/天），完全够用，干脆去掉这层缓存。 */
 export async function loadSettings(env, uid) {
-  try {
-    const cached = await env.SESSIONS.get('set:' + uid);
-    if (cached) return JSON.parse(cached);
-  } catch (e) { /* 缓存坏了就回 D1 */ }
   const row = await env.DB.prepare('SELECT json FROM settings WHERE user_id = ?').bind(uid).first();
   if (!row || !row.json) return null;
   try { return JSON.parse(row.json); } catch (e) { return null; }
@@ -118,6 +139,4 @@ export async function saveSettings(env, uid, data) {
     'INSERT INTO settings (user_id, json, updated_at) VALUES (?,?,?) ' +
     'ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at'
   ).bind(uid, text, now).run();
-  /* KV 里放一份热缓存，读设置不用每次打 D1 */
-  await env.SESSIONS.put('set:' + uid, text, { expirationTtl: SESSION_TTL });
 }
