@@ -346,10 +346,20 @@
      没对上就推，会用本机旧数据把云端盖掉（网络抖动时最容易踩）。
      lastPushed：内容没变就不发，省掉一次好几秒的往返。 */
   let cloudSynced = false, cloudFreshAt = 0;
+  /* 只有用户真的动过（点/拖/改设置）才允许上传：
+     页面启动时的一堆自动保存不该往云端打，这条线一个来回要好几秒 */
+  let userActedAt = 0;
+  try {
+    const markActed = function () { userActedAt = Date.now(); };
+    document.addEventListener('pointerdown', markActed, true);
+    document.addEventListener('keydown', markActed, true);
+    document.addEventListener('change', markActed, true);
+  } catch (e) {}
   function pushCloud() {
     if (!cloudOn() || !state.session || !state.session.cloud) return;
     if (!cloudSynced) return;
     if (Date.now() - cloudFreshAt < 2000) return;   /* 刚把云端那份铺下来，没必要回推 */
+    if (Date.now() - userActedAt > 120000) return;  /* 两分钟内没动过，是程序自己在刷，不推 */
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       const body = syncPayload();
