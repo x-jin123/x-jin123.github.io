@@ -26,6 +26,14 @@
   } catch (e) {}
 })();
 </script>
+<!-- 样式表到达前先把底色铺上，避免纯白一闪；主题由上面的起屏快照写好，这里只是兜底 -->
+<style>
+  html{ background:#fff; }
+  html[data-theme="standard"]{ background:hsl(0,0%,var(--std-l,100%)); }
+  html[data-theme="dynamic"], html[data-theme="dark"]{ background:#1b1e29; }
+  body{ margin:0; overflow:hidden; }
+</style>
+<link rel="preload" href="assets/js/main.js?v=55" as="script">
 <link rel="icon" type="image/png" sizes="128x128" href="assets/icon128.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/icon48.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/icon16.png">
@@ -807,5 +815,14 @@
 
 <script src="assets/js/icon-shapes.js?v=53"></script>
 <script src="assets/js/main.js?v=55"></script>
+<!-- 本地缓存：第二次起直接读本机，不再等网络 -->
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', function () {
+    try { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {}); } catch (e) {}
+  });
+})();
+</script>
 </body>
 </html>
