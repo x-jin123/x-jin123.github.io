@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "X-jin",
+  "short_name": "X-jin",
+  "version": "2.9.8",
+  "description": "干净简洁的新标签页：时间、搜索框、图标分组、小组件与吸附式 Dock。",
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "action": {
+    "default_title": "X-jin · 打开新标签页",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon48.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon48.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "background": {
+    "service_worker": "assets/js/sw.js"
+  },
+  "permissions": [
+    "storage",
+    "topSites",
+    "unlimitedStorage"
+  ],
+  "optional_permissions": [
+    "bookmarks"
+  ],
+  "host_permissions": [
+    "https://api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*",
+    "https://cn.bing.com/*",
+    "https://www.bing.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "minimum_chrome_version": "102"
+}
