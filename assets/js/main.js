@@ -341,9 +341,10 @@
       dock: state.dock, notes: state.notes, active: state.active
     };
   }
-  let pushTimer = 0, pushFail = 0;
+  let pushTimer = 0, pushFail = 0, lastPushed = '';
   /* cloudSynced：这一份数据确认和云端对上了才允许上传。
-     没对上就推，会用本机旧数据把云端盖掉（网络抖动时最容易踩）。 */
+     没对上就推，会用本机旧数据把云端盖掉（网络抖动时最容易踩）。
+     lastPushed：内容没变就不发，省掉一次好几秒的往返。 */
   let cloudSynced = false, cloudFreshAt = 0;
   function pushCloud() {
     if (!cloudOn() || !state.session || !state.session.cloud) return;
@@ -351,8 +352,12 @@
     if (Date.now() - cloudFreshAt < 2000) return;   /* 刚把云端那份铺下来，没必要回推 */
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
-      api('/settings', { method: 'PUT', body: syncPayload() }).then(function () {
+      const body = syncPayload();
+      const sig = JSON.stringify(body);
+      if (sig === lastPushed) return;
+      api('/settings', { method: 'PUT', body: body }).then(function () {
         pushFail = 0;
+        lastPushed = sig;
       }).catch(function (e) {
         if (e && e.status === 401) { setCloudToken(''); return; }
         if (pushFail < 5) { pushFail++; setTimeout(pushCloud, 2500 * pushFail); }  /* 网络抖动：退避重发 */
@@ -4913,6 +4918,7 @@
           const had = adoptCloud(r.settings);
           cloudSynced = true;
           cloudFreshAt = had ? Date.now() : 0;   /* 新号要把现在这套布局存上去，别被"刚同步"挡住 */
+          lastPushed = had ? JSON.stringify(syncPayload()) : '';
           save();
           closeModal();
           refreshAll();
@@ -5099,6 +5105,7 @@
         if (r.settings) adoptCloud(r.settings);
         cloudSynced = true;
         cloudFreshAt = Date.now();
+        lastPushed = JSON.stringify(syncPayload());
       }).then(function () {
         refreshAll();
         reflect();
