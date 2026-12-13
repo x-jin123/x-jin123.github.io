@@ -5071,8 +5071,10 @@
     renderEngineMenu();
 
     /* 云端账号：本地还留着 token 就验一下，验过把云端那份设置铺上来；
-       验不过（过期 / 换域名）就当没登录，保持默认界面 */
-    if (cloudOn() && cloudToken()) {
+       只有服务端明确回 401（token 过期 / 换域名）才清 token 当没登录。
+       网络抖动导致的失败保留 token，隔 8 秒自动再验两次，别把登录态误删。 */
+    var verifyCloud = function (left) {
+      if (!cloudOn() || !cloudToken()) return;
       api('/me').then(function (r) {
         state.session = { name: r.name, cloud: true };
         return api('/settings').then(function (d) {
@@ -5081,12 +5083,14 @@
       }).then(function () {
         refreshAll();
         reflect();
-      }).catch(function () {
-        setCloudToken('');
+      }).catch(function (e) {
+        if (e && e.status === 401) { setCloudToken(''); state.session = null; reflect(); return; }
         state.session = null;
         reflect();
+        if (left > 0) setTimeout(function () { verifyCloud(left - 1); }, 8000);
       });
-    }
+    };
+    if (cloudOn() && cloudToken()) verifyCloud(2);
 
     /* 首屏自己对齐一次：别指望 window.load 一定在 init 之后来 */
     syncUiAxis();
