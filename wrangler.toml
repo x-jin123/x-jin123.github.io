@@ -1,0 +1,17 @@
+# Cloudflare Pages 项目配置（从 GitHub 仓库自动构建时使用）
+# 注意：Pages 项目的 wrangler.toml 里不能写 account_id，账户由 CLOUDFLARE_ACCOUNT_ID 环境变量决定
+
+name = "xjin-nav"
+pages_build_output_dir = "."
+compatibility_date = "2026-01-01"
+
+# D1：用户和设置正文
+[[d1_databases]]
+binding = "DB"
+database_name = "xjin-nav"
+database_id = "c2dd495f-f031-4b8d-807c-1a0420865498"
+
+# KV：登录会话 + 设置热缓存
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "35bf4e48c4824763a07a2d8a23dbc36e"
