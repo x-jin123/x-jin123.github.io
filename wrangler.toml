@@ -1,9 +1,10 @@
 # Cloudflare Pages 项目配置（从 GitHub 仓库自动构建时使用）
-# 注意：Pages 项目的 wrangler.toml 里不能写 account_id，账户由 CLOUDFLARE_ACCOUNT_ID 环境变量决定
+# 注意：Pages 项目的 wrangler.toml 里不能写 account_id，账户由面板决定
+# name 必须与 Pages 项目名完全一致，否则构建会失败
 
-name = "xjin-nav"
+name = "x-jin123-github-io"
 pages_build_output_dir = "."
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-06"
 
 # D1：用户和设置正文
 [[d1_databases]]
