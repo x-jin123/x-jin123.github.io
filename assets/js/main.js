@@ -271,7 +271,9 @@
      扩展 / file:// 打开时这个值不存在，继续走本地账号，两边互不影响。
      分工：D1 存用户和设置正文，KV 存会话（30 天）和一份设置热缓存。 */
   const CLOUD_BASE = (function () {
-    const v = String(window.XJIN_CLOUD || '').trim();
+    let v = '';
+    try { v = String(localStorage.getItem('xjin-cloud-base') || '').trim(); } catch (e) {}
+    if (!v) v = String(window.XJIN_CLOUD || '').trim();
     if (!v || !/^https?:/i.test(location.protocol)) return '';
     try { return new URL(v, location.origin).href.replace(/\/+$/, ''); } catch (e) { return ''; }
   })();
@@ -288,21 +290,41 @@
       const t = cloudToken();
       if (t) headers.authorization = 'Bearer ' + t;
     }
-    const res = await fetch(CLOUD_BASE + path, {
+    const req = {
       method: opts.method || 'GET',
       headers: headers,
       body: opts.body == null ? undefined : JSON.stringify(opts.body),
       credentials: 'omit',
       cache: 'no-store'
-    });
-    let data = null;
-    try { data = await res.json(); } catch (e) { data = null; }
-    if (!res.ok) {
-      const err = new Error((data && data.error) || ('网络错误 ' + res.status));
-      err.status = res.status;
-      throw err;
+    };
+    /* 部分网络到 pages.dev 的握手会偶发卡住：单次最多等 10 秒，网络类错误最多试 3 次 */
+    const tries = opts.tries || 3;
+    let last = null;
+    for (let i = 0; i < tries; i++) {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 10000) : 0;
+      try {
+        const res = await fetch(CLOUD_BASE + path, ctl ? Object.assign({ signal: ctl.signal }, req) : req);
+        clearTimeout(timer);
+        let data = null;
+        try { data = await res.json(); } catch (e) { data = null; }
+        if (!res.ok) {
+          const err = new Error((data && data.error) || ('网络错误 ' + res.status));
+          err.status = res.status;
+          throw err;
+        }
+        return data || {};
+      } catch (e) {
+        clearTimeout(timer);
+        last = e;
+        if (e && e.status >= 400 && e.status < 500) throw e;  // 服务端明确回错，重试没意义
+        if (i < tries - 1) await new Promise(function (r) { setTimeout(r, 700 + i * 800); });
+      }
     }
-    return data || {};
+    const err = new Error('云端暂时连不上，请稍后重试');
+    err.status = 0;
+    err.cause = last;
+    throw err;
   }
 
   /* 要同步的东西：设置 + 分组 + 图标 + Dock + 备忘 */
