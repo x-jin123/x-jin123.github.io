@@ -6,8 +6,7 @@
    免得任意网页都能匿名打接口、消耗每天 10 万次的免费请求额度。 */
 const ALLOW_ORIGINS = [
   'https://x-jin123.github.io',
-  'https://x-jin123-github-io.pages.dev',
-  'https://xjin-6xo.pages.dev'
+  'https://x-jin123-github-io.pages.dev'
 ];
 
 const CORS_BASE = {
