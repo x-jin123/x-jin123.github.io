@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="standard">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X-jin</title>
+<!-- 起屏快照：同步读 localStorage，先把主题 / 底色 / 壁纸画好再让样式表生效。
+     主脚本（main.js）要等 chrome.storage 异步返回才知道设置，这中间原本会先闪一张别的壁纸。 -->
+<script>
+(function () {
+  try {
+    var d = JSON.parse(localStorage.getItem('xjin-boot') || '{}');
+    var r = document.documentElement;
+    r.dataset.theme = d.mode || 'standard';
+    r.style.setProperty('--std-l', d.stdL || '100%');
+    if (d.wall) {
+      r.style.setProperty('--wall', 'url("' + d.wall + '")');
+      if (d.mode !== 'standard') {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.href = d.wall;
+        document.head.appendChild(l);
+      }
+    }
+    if (d.dim != null) r.style.setProperty('--dim', d.dim);
+    if (d.blur) r.style.setProperty('--wall-blur', d.blur + 'px');
+  } catch (e) {}
+})();
+</script>
+<link rel="icon" type="image/png" sizes="128x128" href="assets/icon128.png">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/icon48.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/icon16.png">
+<link rel="shortcut icon" href="assets/icon48.png">
+<link rel="apple-touch-icon" href="assets/icon128.png">
+<link rel="stylesheet" href="assets/css/main.css?v=53">
+</head>
+<body>
+
+<!-- ===================== 背景 ===================== -->
+<div class="bg" aria-hidden="true">
+  <div class="bg-wall" id="bgWall"></div>
+  <canvas class="bg-canvas" id="sakura"></canvas>
+  <div class="bg-dim"></div>
+</div>
+
+<!-- ===================== 主区 ===================== -->
+<main class="main" id="main">
+
+<!-- 侧边栏：内嵌在页面横向布局里（默认） -->
+<aside class="sidebar" id="sidebar">
+  <nav class="sb-list" id="sbList"></nav>
+  <div class="sb-foot">
+    <button class="sb-item sb-add" id="sbAdd" type="button" title="新建分组" aria-label="新建分组">
+      <span class="sb-ico">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </span>
+    </button>
+  </div>
+</aside>
+
+<!-- 内容区 -->
+<div class="content">
+
+  <!-- 上栏：时间 / 搜索 / 小组件 -->
+  <header class="top">
+    <div class="clock">
+      <div class="clock-time" id="clockTime">--:--:--</div>
+      <div class="clock-sub" id="clockSub"><span id="dateText"></span><i class="dot">·</i><span id="lunarText"></span><i class="dot">·</i><span id="weekText"></span></div>
+    </div>
+
+    <div class="search" id="search">
+      <button class="se-left" id="seBtn" type="button" aria-label="选择搜索引擎">
+        <span class="se-ico" id="seIco"></span>
+        <svg class="se-caret" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>
+      </button>
+      <input class="se-input" id="seInput" type="text" autocomplete="off" spellcheck="false" placeholder="只言片语，可寻万物">
+      <button class="se-go" id="seGo" type="button" aria-label="搜索">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L21 21"/></svg>
+      </button>
+      <div class="se-menu" id="seMenu" hidden></div>
+    </div>
+
+    <section class="widgets" id="widgets"></section>
+  </header>
+
+  <!-- 中栏：图标 -->
+  <section class="stage" id="stage">
+    <div class="stage-inner">
+      <div class="grid" id="grid"></div>
+      <p class="grid-empty" id="gridEmpty" hidden>这个分组还是空的，点右上角「+」添加一个。</p>
+    </div>
+  </section>
+
+  <!-- 下栏：Dock -->
+  <footer class="dock" id="dock"></footer>
+</div>
+
+</main>
+
+<!-- ===================== 右上角按钮 ===================== -->
+<div class="topright" id="topRight">
+  <div class="tr-more" id="trMore">
+    <button class="tr-btn" id="btnLogin" type="button" title="登录">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.6a7.2 7.2 0 0 1 14.4 0"/></svg>
+      <span class="tr-dot" id="loginDot" hidden></span>
+    </button>
+    <button class="tr-btn" id="btnKeys" type="button" title="快捷键">
+      <svg viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="18.4" height="11" rx="2.2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M8 13.8h8"/></svg>
+    </button>
+    <button class="tr-btn" id="btnFocus" type="button" title="只看时间与搜索（Ctrl+H）">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+  </div>
+  <button class="tr-btn tr-soft" id="btnSettings" type="button" title="设置（Ctrl+S）">
+    <svg viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+  </button>
+</div>
+
+<!-- ===================== 快捷键浮层 ===================== -->
+<div class="pop" id="keysPop" hidden>
+  <div class="pop-head">快捷键</div>
+  <dl class="keys">
+    <div><dt>/</dt><dd>聚焦搜索框</dd></div>
+    <div><dt>↑ ↓</dt><dd>切换搜索引擎</dd></div>
+    <div><dt>Enter</dt><dd>搜索 / 输入网址直达</dd></div>
+    <div><dt>Ctrl S</dt><dd>打开设置</dd></div>
+    <div><dt>Ctrl G</dt><dd>打开主题</dd></div>
+    <div><dt>Ctrl H</dt><dd>只看时间与搜索</dd></div>
+    <div><dt>Esc</dt><dd>逐层关闭</dd></div>
+    <div><dt>滚轮</dt><dd>切换分组</dd></div>
+  </dl>
+</div>
+
+<!-- ===================== 遮罩 ===================== -->
+<div class="mask" id="mask" hidden></div>
+
+<!-- ===================== 设置面板 ===================== -->
+<aside class="panel" id="panel" hidden aria-label="设置">
+  <header class="panel-head">
+    <div class="panel-head-main">
+      <img class="panel-logo" src="assets/icon48.png" alt="">
+      <div>
+        <div class="panel-title">X-jin</div>
+        <div class="panel-sub">外观、搜索、图标、侧边栏</div>
+        <p class="ver-line" id="verLine">X-jin v2.9.8</p>
+      </div>
+    </div>
+    <button class="icon-btn" id="btnClosePanel" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+    </button>
+  </header>
+  <div class="panel-body">
+    <nav class="panel-nav" id="panelNav">
+      <button class="pn-item is-on" data-pane="open" type="button"><span class="pn-ico">↗</span>打开</button>
+      <button class="pn-item" data-pane="search" type="button"><span class="pn-ico">⌕</span>搜索</button>
+      <button class="pn-item" data-pane="icon" type="button"><span class="pn-ico">▦</span>图标</button>
+      <button class="pn-item" data-pane="clock" type="button"><span class="pn-ico">◷</span>时间</button>
+      <button class="pn-item" data-pane="theme" type="button"><span class="pn-ico">◐</span>主题</button>
+      <button class="pn-item" data-pane="layout" type="button"><span class="pn-ico">▤</span>布局</button>
+      <button class="pn-item" data-pane="sidebar" type="button"><span class="pn-ico">▥</span>侧栏</button>
+      <button class="pn-item" data-pane="widget" type="button"><span class="pn-ico">▣</span>组件</button>
+      <button class="pn-item" data-pane="dock" type="button"><span class="pn-ico">▬</span>Dock</button>
+      <button class="pn-item" data-pane="backup" type="button"><span class="pn-ico">⟲</span>备份</button>
+    </nav>
+
+    <div class="panel-panes" id="panelPanes">
+
+      <!-- 打开方式 -->
+      <section class="pane is-on" data-pane="open">
+        <h3>打开方式</h3>
+        <p class="pane-sub">图标、搜索结果的打开位置</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">点击图标</span>
+            <div class="seg" data-seg="open.icon">
+              <button type="button" data-val="self">当前页打开</button>
+              <button type="button" data-val="blank">新标签页打开</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">点击搜索结果</span>
+            <div class="seg" data-seg="open.result">
+              <button type="button" data-val="self">当前页打开</button>
+              <button type="button" data-val="blank">新标签页打开</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">中栏滚动时切换分组</span>
+            <label class="sw"><input type="checkbox" data-check="open.wheel"><i></i></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 搜索栏 -->
+      <section class="pane" data-pane="search">
+        <h3>搜索栏</h3>
+        <p class="pane-sub">样式、尺寸、搜索引擎</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">显示搜索栏</span>
+            <label class="sw"><input type="checkbox" data-check="search.show"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">宽度</span>
+            <input type="range" data-range="search.width" min="36" max="94" step="1">
+            <span class="row-val" data-val="search.width"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">高度</span>
+            <input type="range" data-range="search.height" min="34" max="64" step="1">
+            <span class="row-val" data-val="search.height"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">圆角</span>
+            <input type="range" data-range="search.radius" min="0" max="32" step="1">
+            <span class="row-val" data-val="search.radius"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">透明度</span>
+            <input type="range" data-range="search.opacity" min="0.1" max="1" step="0.05">
+            <span class="row-val" data-val="search.opacity"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">占位文字</span>
+            <input type="text" class="text-in" data-input="search.placeholder" placeholder="只言片语，可寻万物">
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">默认搜索引擎</span>
+            <select class="sel" data-input="search.engine" id="selEngine"></select>
+          </div>
+          <div class="engine-list" id="engineList"></div>
+          <p class="pane-note">下拉菜单按这里的顺序显示，关掉的不会出现。最下面「添加搜索引擎」可以自己加，加完带 ✎ 和 ✕，随时能改能删；地址里用 %s 代表搜索词。</p>
+        </div>
+      </section>
+
+      <!-- 图标 -->
+      <section class="pane" data-pane="icon">
+        <h3>图标</h3>
+        <p class="pane-sub">风格、大小、间距、每行数量</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">图标风格</span>
+            <div class="seg" data-seg="icon.style">
+              <button type="button" data-val="real">真实</button>
+              <button type="button" data-val="glass">毛玻璃</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">图标大小</span>
+            <input type="range" data-range="icon.size" min="40" max="88" step="2">
+            <span class="row-val" data-val="icon.size"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">图标圆角</span>
+            <input type="range" data-range="icon.radius" min="0" max="32" step="1">
+            <span class="row-val" data-val="icon.radius"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">行间距<em>图标上下的距离</em></span>
+            <input type="range" data-range="icon.gap" min="1" max="56" step="1">
+            <span class="row-val" data-val="icon.gap"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">列间距<em>图标左右的距离</em></span>
+            <input type="range" data-range="icon.colGap" min="1" max="56" step="1">
+            <span class="row-val" data-val="icon.colGap"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">显示图标名称</span>
+            <label class="sw"><input type="checkbox" data-check="icon.name"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">指定每行数量<em>关掉后按窗口宽度自动排，每行多少个看宽度</em></span>
+            <label class="sw"><input type="checkbox" data-check="icon.fixedPerRow"><i></i></label>
+          </div>
+          <div class="row only-fixed">
+            <span class="row-label">每行数量</span>
+            <input type="range" data-range="icon.perRow" min="4" max="12" step="1">
+            <span class="row-val" data-val="icon.perRow"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">名称字号</span>
+            <input type="range" data-range="icon.nameSize" min="10" max="16" step="1">
+            <span class="row-val" data-val="icon.nameSize"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">最大宽度</span>
+            <input type="range" data-range="icon.maxWidth" min="900" max="1600" step="50">
+            <span class="row-val" data-val="icon.maxWidth"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">不透明度</span>
+            <input type="range" data-range="icon.opacity" min="0.4" max="1" step="0.05">
+            <span class="row-val" data-val="icon.opacity"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">常用站点<em>点一次才读，取访问最多的 12 个</em></span>
+            <button class="btn" id="btnImportTop" type="button">导入</button>
+          </div>
+          <div class="row">
+            <span class="row-label">书签<em>授权后把书签全部搬成图标</em></span>
+            <button class="btn" id="btnImportBm" type="button">导入</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">图标布局</span>
+            <button class="btn" id="btnResetLayout" type="button">重置图标布局</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 时间 / 日期 -->
+      <section class="pane" data-pane="clock">
+        <h3>时间 / 日期</h3>
+        <p class="pane-sub">显示内容、字号、字体</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">显示秒</span>
+            <label class="sw"><input type="checkbox" data-check="clock.showSec"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">24 小时制</span>
+            <label class="sw"><input type="checkbox" data-check="clock.h24"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">显示农历</span>
+            <label class="sw"><input type="checkbox" data-check="clock.lunar"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">显示星期</span>
+            <label class="sw"><input type="checkbox" data-check="clock.week"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">字号</span>
+            <input type="range" data-range="clock.size" min="40" max="120" step="2">
+            <span class="row-val" data-val="clock.size"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">字重</span>
+            <div class="seg" data-seg="clock.weight">
+              <button type="button" data-val="300">细</button>
+              <button type="button" data-val="400">常规</button>
+              <button type="button" data-val="600">粗</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">字体</span>
+            <select class="sel" data-input="clock.font">
+              <option value="system">系统字体</option>
+              <option value="harmony">HarmonyOS 风格（无衬线）</option>
+              <option value="serif">衬线</option>
+              <option value="mono">等宽数字</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="row-label">颜色</span>
+            <div class="seg" data-seg="clock.color">
+              <button type="button" data-val="auto">跟随主题</button>
+              <button type="button" data-val="light">白色</button>
+              <button type="button" data-val="dark">深色</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 主题 -->
+      <section class="pane" data-pane="theme">
+        <h3>主题</h3>
+        <p class="pane-sub">壁纸、界面主题、压暗与模糊</p>
+        <div class="card">
+          <div class="row row-col">
+            <span class="row-label">界面主题</span>
+            <div class="seg" data-seg="theme.mode">
+              <button type="button" data-val="standard">标准</button>
+              <button type="button" data-val="light">亮色玻璃</button>
+              <button type="button" data-val="dark">深色玻璃</button>
+              <button type="button" data-val="dynamic">动态</button>
+            </div>
+          </div>
+          <div class="row only-std">
+            <span class="row-label">背景灰度<em>仅标准主题：0 纯白 → 100 深灰</em></span>
+            <input type="range" data-range="theme.stdGray" min="0" max="100" step="1">
+            <span class="row-val" data-val="theme.stdGray"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">卡片底色<em>仅标准主题</em></span>
+            <input type="range" data-range="theme.cardTone" min="0" max="100" step="1">
+            <span class="row-val" data-val="theme.cardTone"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">卡片透明度<em>默认 40%</em></span>
+            <input type="range" data-range="theme.cardAlpha" min="0" max="1" step="0.05">
+            <span class="row-val" data-val="theme.cardAlpha"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="wall-grid" id="wallGrid"></div>
+          <div class="row row-stack">
+            <span class="row-label">壁纸文件夹<em>第一次点「选择文件夹」自己走进 assets\wallpapers 选一次，之后每次都会直接回到这里，上传的图自动存进去</em></span>
+            <div class="row-btns">
+              <button class="mini-btn" type="button" id="btnWallPick" title="直接连到这个文件夹，能列目录、也能把上传的图写进去">选择文件夹</button>
+              <button class="mini-btn" type="button" id="btnWallDir" title="浏览器不允许网页直接打开资源管理器，点这里复制文件夹路径">复制路径</button>
+              <button class="mini-btn" type="button" id="btnWallRefresh" title="重新读取文件夹里的图片">刷新</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">图片链接</span>
+            <input type="text" class="text-in" id="inpWallUrl" placeholder="粘贴 https:// 图片地址">
+          </div>
+          <div class="row">
+            <span class="row-label">每次打开随机壁纸</span>
+            <label class="sw"><input type="checkbox" data-check="theme.randomWall"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">跟随必应每日一图</span>
+            <label class="sw"><input type="checkbox" data-check="theme.bing"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">背景压暗</span>
+            <input type="range" data-range="theme.dim" min="0" max="90" step="1">
+            <span class="row-val" data-val="theme.dim"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">壁纸模糊</span>
+            <input type="range" data-range="theme.blur" min="0" max="30" step="1">
+            <span class="row-val" data-val="theme.blur"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">玻璃模糊</span>
+            <input type="range" data-range="theme.glass" min="0" max="48" step="1">
+            <span class="row-val" data-val="theme.glass"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 布局 -->
+      <section class="pane" data-pane="layout">
+        <h3>布局</h3>
+        <p class="pane-sub">极简、一言、区域显隐</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">极简模式<em>只留时间与搜索，Ctrl+H 随时切换</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.minimal"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">底部一言</span>
+            <label class="sw"><input type="checkbox" data-check="layout.yiyan"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">显示小组件条</span>
+            <label class="sw"><input type="checkbox" data-check="layout.widgets"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">只在主页显示小组件<em>切到其他分组时自动收起卡片，回到主页再出现</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.widgetsHomeOnly"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">显示底部 Dock</span>
+            <label class="sw"><input type="checkbox" data-check="dock.show"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">锁定图标位置<em>关掉「自由布局」后图标就拖不动了，空白处右键可快速切换</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.lock"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">锁定卡片位置<em>打开＝四张卡片按固定顺序摆；关掉后可以拖着卡片左右换位置</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.lockCards"><i></i></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 侧边栏 -->
+      <section class="pane" data-pane="sidebar">
+        <h3>侧边栏</h3>
+        <p class="pane-sub">内嵌或悬浮、图标、背景</p>
+        <div class="card">
+          <div class="side-preview">
+            <button class="sp-box" data-seg-btn="sidebar.side" data-val="left" type="button">
+              <i class="sp-bar left"></i><span>左侧</span>
+            </button>
+            <button class="sp-box" data-seg-btn="sidebar.side" data-val="right" type="button">
+              <i class="sp-bar right"></i><span>右侧</span>
+            </button>
+          </div>
+          <div class="row">
+            <span class="row-label">显示方式<em>图标 + 文字时，文字在图标下方</em></span>
+            <div class="seg" data-seg="sidebar.mode">
+              <button type="button" data-val="icon">仅图标</button>
+              <button type="button" data-val="text">图标 + 文字</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">依附方式</span>
+            <div class="seg" data-seg="sidebar.attach">
+              <button type="button" data-val="docked">内嵌</button>
+              <button type="button" data-val="float">悬浮</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">图标大小</span>
+            <input type="range" data-range="sidebar.iconSize" min="18" max="34" step="1">
+            <span class="row-val" data-val="sidebar.iconSize"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">图标间距</span>
+            <input type="range" data-range="sidebar.itemGap" min="0" max="18" step="1">
+            <span class="row-val" data-val="sidebar.itemGap"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">图标背景圆角<em>悬停时外圈蓝框跟着这个圆角走</em></span>
+            <input type="range" data-range="sidebar.radius" min="0" max="24" step="1">
+            <span class="row-val" data-val="sidebar.radius"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">栏宽</span>
+            <input type="range" data-range="sidebar.width" min="48" max="128" step="2">
+            <span class="row-val" data-val="sidebar.width"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">背景透明度<em>0 为完全透明</em></span>
+            <input type="range" data-range="sidebar.bgAlpha" min="0" max="1" step="0.05">
+            <span class="row-val" data-val="sidebar.bgAlpha"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">背景色</span>
+            <input type="color" class="color-in" data-input="sidebar.bgColor">
+          </div>
+          <div class="row">
+            <span class="row-label">自动隐藏</span>
+            <label class="sw"><input type="checkbox" data-check="sidebar.autoHide"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">记住上次分组</span>
+            <label class="sw"><input type="checkbox" data-check="sidebar.remember"><i></i></label>
+          </div>
+        </div>
+        <p class="pane-note">图标放在 assets/icons/sidebar/ 里，可以自己往里加文件；点侧边栏底部的「+」挑预设图标新建分组，右键已分组可换图标。</p>
+      </section>
+
+      <!-- 小组件 -->
+      <section class="pane" data-pane="widget">
+        <h3>小组件</h3>
+        <p class="pane-sub">天气、日历、备忘录、下班还有</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">显示小组件卡片<em>总开关，关掉后上栏只剩时间与搜索</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.widgets"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">只在主页显示小组件<em>切到其他分组时自动收起卡片，回到主页再出现</em></span>
+            <label class="sw"><input type="checkbox" data-check="layout.widgetsHomeOnly"><i></i></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">天气</span>
+            <label class="sw"><input type="checkbox" data-check="widget.weather.on"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">城市</span>
+            <input type="text" class="text-in" data-input="widget.weather.city" placeholder="如：珠海">
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">日历</span>
+            <label class="sw"><input type="checkbox" data-check="widget.calendar.on"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">每周起始</span>
+            <div class="seg" data-seg="widget.calendar.weekStart">
+              <button type="button" data-val="1">周一</button>
+              <button type="button" data-val="0">周日</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">备忘录</span>
+            <label class="sw"><input type="checkbox" data-check="widget.memo.on"><i></i></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">下班还有</span>
+            <label class="sw"><input type="checkbox" data-check="widget.offwork.on"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">上班时间</span>
+            <input type="time" class="text-in time-in" data-input="widget.offwork.workStart">
+          </div>
+          <div class="row">
+            <span class="row-label">下班时间</span>
+            <input type="time" class="text-in time-in" data-input="widget.offwork.workEnd">
+          </div>
+          <div class="row row-top">
+            <span class="row-label">工作日</span>
+            <div class="chips" id="workDays"></div>
+          </div>
+          <div class="row">
+            <span class="row-label">发薪日</span>
+            <input type="number" class="text-in num-in" min="1" max="28" data-input="widget.offwork.payday">
+          </div>
+          <div class="row">
+            <span class="row-label">月薪（元）</span>
+            <input type="number" class="text-in num-in" min="0" step="100" data-input="widget.offwork.salary">
+          </div>
+          <div class="row">
+            <span class="row-label">节假日</span>
+            <input type="text" class="text-in" data-input="widget.offwork.hname" placeholder="春节">
+          </div>
+          <div class="row">
+            <span class="row-label">节假日日期</span>
+            <input type="date" class="text-in" data-input="widget.offwork.hdate">
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">自定义配色<em>关掉就跟主题走</em></span>
+            <label class="sw"><input type="checkbox" data-check="widget.offwork.custom"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">卡片背景色</span>
+            <input type="color" class="color-in" data-input="widget.offwork.bg">
+          </div>
+          <div class="row">
+            <span class="row-label">文字颜色</span>
+            <input type="color" class="color-in" data-input="widget.offwork.fg">
+          </div>
+          <div class="row">
+            <span class="row-label">数字颜色</span>
+            <input type="color" class="color-in" data-input="widget.offwork.num">
+          </div>
+          <div class="row">
+            <span class="row-label">数字字号</span>
+            <input type="range" data-range="widget.offwork.numSize" min="22" max="54" step="1">
+            <span class="row-val" data-val="widget.offwork.numSize"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">字体</span>
+            <select class="text-in" data-input="widget.offwork.font">
+              <option value="system">系统默认</option>
+              <option value="sans">黑体 / 无衬线</option>
+              <option value="serif">宋体 / 衬线</option>
+              <option value="mono">等宽</option>
+              <option value="round">圆体</option>
+            </select>
+          </div>
+          <div class="row">
+            <span class="row-label">卡片圆角</span>
+            <input type="range" data-range="widget.offwork.radius" min="0" max="30" step="1">
+            <span class="row-val" data-val="widget.offwork.radius"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dock -->
+      <section class="pane" data-pane="dock">
+        <h3>底部 Dock</h3>
+        <p class="pane-sub">默认透明，图标取自 assets/icons/dock/</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">显示 Dock</span>
+            <label class="sw"><input type="checkbox" data-check="dock.show"><i></i></label>
+          </div>
+          <div class="row">
+            <span class="row-label">依附方式</span>
+            <div class="seg" data-seg="dock.attach">
+              <button type="button" data-val="docked">吸附式</button>
+              <button type="button" data-val="float">悬浮</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="row-label">图标大小</span>
+            <input type="range" data-range="dock.size" min="24" max="48" step="1">
+            <span class="row-val" data-val="dock.size"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">间距</span>
+            <input type="range" data-range="dock.gap" min="6" max="44" step="2">
+            <span class="row-val" data-val="dock.gap"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">背景透明度<em>0 为完全透明</em></span>
+            <input type="range" data-range="dock.bgAlpha" min="0" max="1" step="0.05">
+            <span class="row-val" data-val="dock.bgAlpha"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">图标透明度<em>1 为完全不透明</em></span>
+            <input type="range" data-range="dock.alpha" min="0.2" max="1" step="0.05">
+            <span class="row-val" data-val="dock.alpha"></span>
+          </div>
+          <div class="row">
+            <span class="row-label">背景色</span>
+            <input type="color" class="color-in" data-input="dock.bgColor">
+          </div>
+          <div class="row">
+            <span class="row-label">显示名称</span>
+            <label class="sw"><input type="checkbox" data-check="dock.name"><i></i></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="dock-list" id="dockList"></div>
+          <button class="btn btn-block" id="btnDockAdd" type="button">添加 Dock 项目</button>
+        </div>
+      </section>
+
+      <!-- 备份与重置 -->
+      <section class="pane" data-pane="backup">
+        <h3>备份与重置</h3>
+        <p class="pane-sub">数据只在本机；可以导出成 JSON，也可以绑定项目下的 backup 文件夹，之后一键备份、一键还原</p>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">导出配置</span>
+            <button class="btn" id="btnExport" type="button">导出 JSON</button>
+          </div>
+          <div class="row">
+            <span class="row-label">导入配置</span>
+            <button class="btn" id="btnImport" type="button">选择文件</button>
+            <input type="file" id="fileImport" accept="application/json,.json" hidden>
+          </div>
+          <div class="row">
+            <span class="row-label">含登录状态<em>把本地账号也一起带上</em></span>
+            <label class="sw"><input type="checkbox" id="chkBkSession"><i></i></label>
+          </div>
+        </div>
+
+        <div class="card" id="bkFolderCard">
+          <div class="row">
+            <span class="row-label">备份文件夹<em id="bkDirLabel">还没选，点右边选一次（建议选项目下的 backup 文件夹）</em></span>
+            <button class="btn" id="btnBkPick" type="button">选择文件夹</button>
+          </div>
+          <div class="row">
+            <span class="row-label">一键备份<em>写进上面那个文件夹，同时留一份带时间的</em></span>
+            <button class="btn primary" id="btnBkSave" type="button">备份</button>
+          </div>
+          <div class="row">
+            <span class="row-label">一键还原<em>读文件夹里最近的一份备份</em></span>
+            <button class="btn" id="btnBkRestore" type="button">还原</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="row-label">重置设置<em>保留图标与备忘录</em></span>
+            <button class="btn danger" id="btnResetSettings" type="button">重置</button>
+          </div>
+          <div class="row">
+            <span class="row-label">重置全部<em>图标、分组、备忘录一起清空</em></span>
+            <button class="btn danger" id="btnResetAll" type="button">全部重置</button>
+          </div>
+        </div>
+        <div class="card account-card">
+          <div class="acc-line" id="accLine">未登录 · 本地账号</div>
+          <div class="row">
+            <button class="btn" id="btnAccount" type="button">登录 / 注册</button>
+            <button class="btn" id="btnLogout" type="button" hidden>退出登录</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</aside>
+
+<!-- ===================== 通用弹窗 ===================== -->
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal" id="modal"></div>
+</div>
+
+<!-- ===================== 右键菜单 ===================== -->
+<div class="ctx bg-ctx" id="bgMenu" hidden>
+  <button type="button" data-bm="add"><span>添加图标</span><i class="bm-k">＋</i></button>
+  <button type="button" data-bm="free"><span>自由布局</span><i class="bm-k" data-bm-free>已开</i></button>
+  <button type="button" data-bm="wall"><span>换壁纸</span></button>
+  <button type="button" data-bm="find"><span>本地搜索</span><i class="bm-k">Ctrl+F</i></button>
+  <button type="button" data-bm="backup"><span>立即备份</span></button>
+  <button type="button" data-bm="set"><span>设置</span></button>
+</div>
+
+<div class="ctx" id="ctxMenu" hidden>
+  <button type="button" data-act="open">打开</button>
+  <button type="button" data-act="edit">编辑</button>
+  <div class="ctx-head"><i class="ctx-i">▦</i>布局</div>
+  <div class="ctx-spans" id="ctxSpans">
+    <button type="button" data-span="1x1">1×1</button>
+    <button type="button" data-span="2x1">2×1</button>
+    <button type="button" data-span="1x2">1×2</button>
+    <button type="button" data-span="2x2">2×2</button>
+    <button type="button" data-span="4x2">4×2</button>
+  </div>
+  <button type="button" data-act="move">移动到分组<i class="ctx-arw">›</i></button>
+  <div class="ctx-sub" id="ctxMove" hidden></div>
+  <button type="button" data-act="fav">收藏</button>
+  <button type="button" data-act="remove" class="danger">删除</button>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/js/icon-shapes.js?v=53"></script>
+<script src="assets/js/main.js?v=53"></script>
+</body>
+</html>
