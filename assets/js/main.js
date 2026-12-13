@@ -334,13 +334,16 @@
       dock: state.dock, notes: state.notes, active: state.active
     };
   }
-  let pushTimer = 0;
+  let pushTimer = 0, pushFail = 0;
   function pushCloud() {
     if (!cloudOn() || !state.session || !state.session.cloud) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
-      api('/settings', { method: 'PUT', body: syncPayload() }).catch(function (e) {
-        if (e && e.status === 401) setCloudToken('');
+      api('/settings', { method: 'PUT', body: syncPayload() }).then(function () {
+        pushFail = 0;
+      }).catch(function (e) {
+        if (e && e.status === 401) { setCloudToken(''); return; }
+        if (pushFail < 5) { pushFail++; setTimeout(pushCloud, 2500 * pushFail); }  /* 网络抖动：退避重发 */
       });
     }, 900);
   }
@@ -5085,12 +5088,15 @@
         reflect();
       }).catch(function (e) {
         if (e && e.status === 401) { setCloudToken(''); state.session = null; reflect(); return; }
-        state.session = null;
-        reflect();
-        if (left > 0) setTimeout(function () { verifyCloud(left - 1); }, 8000);
+        /* 网络抖动：先保留登录态（设置照常能改、能排队上传），后台隔 6 秒再验 */
+        if (left > 0) setTimeout(function () { verifyCloud(left - 1); }, 6000);
       });
     };
-    if (cloudOn() && cloudToken()) verifyCloud(2);
+    if (cloudOn() && cloudToken()) {
+      /* 有 token 就先当作已登录，异步校验再补上用户名 / 404 时才登出，避免网络一抖就掉登录 */
+      state.session = { name: (state.session && state.session.name) || '', cloud: true };
+      verifyCloud(3);
+    }
 
     /* 首屏自己对齐一次：别指望 window.load 一定在 init 之后来 */
     syncUiAxis();
