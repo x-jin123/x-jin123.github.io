@@ -273,7 +273,11 @@
   const CLOUD_BASE = (function () {
     let v = '';
     try { v = String(localStorage.getItem('xjin-cloud-base') || '').trim(); } catch (e) {}
-    if (!v) v = String(window.XJIN_CLOUD || '').trim();
+    if (!v) {
+      /* 同域部署（Cloudflare Pages 直接从 Git 构建）：接口就在自己身上 */
+      if (/\.pages\.dev$/i.test(location.hostname)) v = '/api';
+      else v = String(window.XJIN_CLOUD || '').trim();
+    }
     if (!v || !/^https?:/i.test(location.protocol)) return '';
     try { return new URL(v, location.origin).href.replace(/\/+$/, ''); } catch (e) { return ''; }
   })();
@@ -285,10 +289,13 @@
   }
   async function api(path, opts) {
     opts = opts || {};
-    const headers = Object.assign({ 'content-type': 'application/json' }, opts.headers || {});
+    /* 统一用 text/plain + token 走 query：这两种都属于浏览器的"简单请求"，
+       不会先发一次 OPTIONS 预检，跨域时能省掉一个来回（这条线一个来回要好几秒） */
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    let url = CLOUD_BASE + path;
     if (opts.auth !== false) {
       const t = cloudToken();
-      if (t) headers.authorization = 'Bearer ' + t;
+      if (t) url += (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + encodeURIComponent(t);
     }
     const req = {
       method: opts.method || 'GET',
@@ -304,7 +311,7 @@
       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
       const timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 10000) : 0;
       try {
-        const res = await fetch(CLOUD_BASE + path, ctl ? Object.assign({ signal: ctl.signal }, req) : req);
+        const res = await fetch(url, ctl ? Object.assign({ signal: ctl.signal }, req) : req);
         clearTimeout(timer);
         let data = null;
         try { data = await res.json(); } catch (e) { data = null; }
@@ -5080,9 +5087,8 @@
       if (!cloudOn() || !cloudToken()) return;
       api('/me').then(function (r) {
         state.session = { name: r.name, cloud: true };
-        return api('/settings').then(function (d) {
-          adoptCloud(d && d.settings);
-        }).catch(function () {});
+        /* /me 已经把设置一起带回来了，不用再单独请求一次 */
+        if (r.settings) adoptCloud(r.settings);
       }).then(function () {
         refreshAll();
         reflect();
