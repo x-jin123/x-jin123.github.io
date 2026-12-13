@@ -342,8 +342,13 @@
     };
   }
   let pushTimer = 0, pushFail = 0;
+  /* cloudSynced：这一份数据确认和云端对上了才允许上传。
+     没对上就推，会用本机旧数据把云端盖掉（网络抖动时最容易踩）。 */
+  let cloudSynced = false, cloudFreshAt = 0;
   function pushCloud() {
     if (!cloudOn() || !state.session || !state.session.cloud) return;
+    if (!cloudSynced) return;
+    if (Date.now() - cloudFreshAt < 2000) return;   /* 刚把云端那份铺下来，没必要回推 */
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       api('/settings', { method: 'PUT', body: syncPayload() }).then(function () {
@@ -4552,6 +4557,7 @@
         api('/logout', { method: 'POST' }).catch(() => {});
         setCloudToken('');
       }
+      cloudSynced = false;
       state.session = null;
       /* 没登录 = 默认界面：把设置恢复成默认值（图标、分组这些自己的数据留着） */
       if (wasCloud) {
@@ -4905,6 +4911,8 @@
           setCloudToken(r.token || '');
           state.session = { name: r.name || name, cloud: true };
           const had = adoptCloud(r.settings);
+          cloudSynced = true;
+          cloudFreshAt = had ? Date.now() : 0;   /* 新号要把现在这套布局存上去，别被"刚同步"挡住 */
           save();
           closeModal();
           refreshAll();
@@ -5089,6 +5097,8 @@
         state.session = { name: r.name, cloud: true };
         /* /me 已经把设置一起带回来了，不用再单独请求一次 */
         if (r.settings) adoptCloud(r.settings);
+        cloudSynced = true;
+        cloudFreshAt = Date.now();
       }).then(function () {
         refreshAll();
         reflect();
