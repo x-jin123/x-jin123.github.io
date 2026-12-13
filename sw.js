@@ -5,14 +5,13 @@
    - 静态资源（css/js/图片/字体）：精确 URL 匹配缓存，带 ?v= 版本号时自动换新
    - /api/ 接口和跨域请求：完全不拦，直连网络
 */
-const CACHE = 'xjin-static-v1';
+const CACHE = 'xjin-static-v2';
 
+/* 只预缓存页面本身；css / js / 图片在第一次访问时自动进缓存，
+   这样以后改 ?v= 版本号也不会因为预缓存清单过期而白跑一趟 */
 const CORE = [
   './',
-  './index.html',
-  './assets/css/main.css?v=53',
-  './assets/js/icon-shapes.js?v=53',
-  './assets/js/main.js?v=55'
+  './index.html'
 ];
 
 self.addEventListener('install', e => {
